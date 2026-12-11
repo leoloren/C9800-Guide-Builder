@@ -1,0 +1,620 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+---
+title: {{ doc.doc_title | tojson }}
+subtitle: {{ doc.doc_subtitle | tojson }}
+author: {{ (doc.author ~ (" – " ~ doc.author_email if doc.author_email else "")) | tojson }}
+date: {{ doc.doc_date | tojson }}
+---
+
+{% if doc.logo_path %}
+![]({{ doc.logo_path }}){width=35%}
+
+
+{% endif %}
+**{{ doc.customer }}** – {{ doc.org_unit }}
+
+| Version | Date | Author | Changes |
+|---|---|---|---|
+{% for v in versions %}
+| {{ v.version | cell }} | {{ v.date | cell }} | {{ v.author | cell }} | {{ v.changes | cell }} |
+{% endfor %}
+
+*{{ doc.classification }}*
+
+# Background
+
+This guide describes how to deploy and configure Cisco Catalyst 9800 Series Wireless LAN Controllers (WLC) and Catalyst access points (APs) for {{ doc.customer }} at {{ site.site_name }} ({{ site.site_code }}).
+
+Earlier Cisco controllers ran AireOS, which came from Cisco's acquisition of Airespace in 2005. AireOS is GUI-focused, and its CLI is not compatible with common Cisco IOS commands. The Catalyst 9800 runs IOS-XE, the same operating system as Cisco routers and switches. IOS-XE is CLI-focused and applies configuration to APs in layers through profiles and tags, which makes automation and configuration templates easier. Engineers coming from AireOS should expect the GUI to take some getting used to.
+
+All configuration in this guide is done in the CLI. Do not configure the controller in the GUI, except when assigning APs to location tags at the end of the deployment. Some content is shared with {{ doc.design_guide_ref }}. No new AireOS controllers of any model should be purchased or deployed in production.
+
+How to read the CLI in this guide:
+
+- Lines starting with `!` are comments.
+- Values in `{braces}` are placeholders to replace at deployment time. Passwords, shared secrets and pre-shared keys are always shown as placeholders in this document; see the Placeholders appendix.
+- Paste one block at a time and check the output before continuing. Each block ends with `write memory` so that every section is saved in order.
+- Configuration names are written in upper case by standard. Follow the same naming syntax when you add profiles or tags.
+
+# WLAN Hardware and Software Standard
+
+| Type | Model | Hardware | Use | Max uplink | PoE | Accessories |
+|---|---|---|---|---|---|---|
+{% for h in hardware %}
+| {{ h.type | cell }} | {{ h.model | cell }} | {{ h.description | cell }} | {{ h.use | cell }} | {{ h.max_uplink | cell }} | {{ h.poe | cell }} | {{ h.accessories | cell }} |
+{% endfor %}
+
+Table: WLAN infrastructure hardware standard
+
+| Platform | Software | Target version | Supported APs |
+|---|---|---|---|
+{% for s in software %}
+| {{ s.platform | cell }} | {{ s.software | cell }} | {{ site.software_version | cell }} | {{ s.supported_aps | cell }} |
+{% endfor %}
+
+Table: WLAN software standard
+
+{% if hardware_notes %}
+Notes:
+
+{% for n in hardware_notes %}
+- {{ n.note }}
+{% endfor %}
+
+{% endif %}
+{% if legacy %}
+## Legacy WLAN Platforms
+
+| Model | Software | End of life announced | Last date of support |
+|---|---|---|---|
+{% for l in legacy %}
+| {{ l.model | cell }} | {{ l.software | cell }} | {{ l.eol_announced | cell }} | {{ l.last_date_of_support | cell }} |
+{% endfor %}
+
+Table: Legacy controller end-of-life schedule
+
+Legacy AireOS controllers and their APs should be decommissioned so that sites can fully support the current WLAN standard and capabilities.
+
+{% endif %}
+# Cisco RRM Adjustment
+
+Cisco RRM (Radio Resource Management) is generalized and does not adjust well to client density or to environmental factors such as the RF attenuation of different walls. In high-density areas, the number of APs and their power settings are driven by capacity, not coverage. Limiting the maximum TPC (Transmit Power Control) value improves RRM accuracy: a smaller downlink footprint balances the coverage area, reduces the number of clients each AP serves, lowers system noise and improves client SNR (signal-to-noise ratio). Custom RF profiles apply this by moving from a low-density, high-power setting to a medium- or high-density, lower-power setting.
+
+{% if txpower %}
+| 5 GHz TX power (dBm) | 5 GHz power (mW) | 2.4 GHz TX power (dBm) | 2.4 GHz power (mW) |
+|---|---|---|---|
+{% for t in txpower %}
+| {{ t.dbm_5ghz }} | {{ t.mw_5ghz }} | {{ t.dbm_24ghz }} | {{ t.mw_24ghz }} |
+{% endfor %}
+
+Table: {{ site.tx_power_ap_model }} AP TX power levels
+
+{% endif %}
+| AP density | 5 GHz max (dBm) | 5 GHz min (dBm) | 5 GHz TPC threshold | 2.4 GHz max (dBm) | 2.4 GHz min (dBm) | 2.4 GHz TPC threshold |
+|---|---|---|---|---|---|---|
+| Default RF profile | Full range | Full range | Default | Full range | Full range | Default |
+{% for density in rf_profiles | map(attribute="density") | unique %}
+{% set p5 = rf_profiles | selectattr("band", "equalto", "5ghz") | selectattr("density", "equalto", density) | first | default({}) %}
+{% set p24 = rf_profiles | selectattr("band", "equalto", "24ghz") | selectattr("density", "equalto", density) | first | default({}) %}
+| {{ density }} | {{ p5.tx_power_max | default("–") }} | {{ p5.tx_power_min | default("–") }} | {{ p5.tpc_threshold or "Default" if p5 else "–" }} | {{ p24.tx_power_max | default("–") }} | {{ p24.tx_power_min | default("–") }} | {{ p24.tpc_threshold or "Default" if p24 else "–" }} |
+{% endfor %}
+
+Table: RF profiles by AP density (default TPC threshold is -70 dBm)
+
+# IP Subnet and VLAN Plan
+
+Each site WLAN deployment needs the following VLANs and IP subnets, sized correctly and requested through the {{ doc.ipam_process }} process.
+
+| Subnet use | Standard name | Controller VLAN name | VLAN | VRF / domain |
+|---|---|---|---|---|
+{% for v in vlans %}
+| {{ v.purpose | cell }} | {{ v.ipam_name | cell }} | {{ v.name | cell }} | {{ v.vlan_id }} | {{ v.vrf | cell }} |
+{% endfor %}
+
+Table: Standard VLAN names and numbers
+
+For the WLAN management subnet that connects the controllers and APs, survey the site first to estimate the number of APs. For client subnets, get the expected number of users at the site from local administration or the directory service, then size each subnet with the per-user multiplier below. Use the following guideline by site category:
+
+| Site category | WLAN management subnet | Client subnet (each) |
+|---|---|---|
+{% for s in sizing %}
+| {{ s.category | cell }} | {{ s.mgmt_subnet | cell }} | {{ s.client_subnet | cell }} |
+{% endfor %}
+
+Table: Subnet sizing guideline
+
+{% if calc.users %}
+Estimate for {{ site.site_name }} ({{ site.site_category }}): {{ calc.users }} users, about {{ calc.ap_estimate }} APs at 1 AP per {{ site.users_per_ap }} users.
+
+| VLAN | Name | Basis | Addresses needed | Suggested prefix |
+|---|---|---|---|---|
+{% for s in calc.sizing %}
+| {{ s.vlan.vlan_id }} | {{ s.vlan.name | cell }} | {{ s.basis | cell }} | {{ s.hosts }} | {{ s.prefix }} |
+{% endfor %}
+
+Table: Subnet size estimate for this site
+{% else %}
+No user count was provided for {{ site.site_name }}, so no subnet estimate is shown. Fill in Site > user_count to add one.
+{% endif %}
+
+# Device Name Standard
+
+All controllers and APs must be named and labeled following the standard, for inventory management and support.
+
+An HA pair uses a primary and a secondary controller, which stay standalone until they are paired. After HA pairing the secondary joins the primary and the pair uses only the primary hostname. Add the controller name to the description of every switch port that connects to it.
+
+- Controller name standard: `{{ site.wlc_name_pattern }}`
+- HA secondary controller name standard: `{{ site.wlc_name_pattern }}HA`
+- Examples: {{ site.wlc_name_examples }}
+- This site: primary `{{ site.wlc_hostname }}`{% if ha %}, secondary `{{ site.wlc_ha_hostname }}`{% endif %}
+
+
+The AP name is the most important reference for locating an AP and its clients during support and troubleshooting. Name each AP on the controller (or directly on the AP) and label it as soon as it is installed. Add the AP name to the description of the switch port that connects to it.
+
+- AP name standard: `{{ site.ap_name_pattern }}`
+- Examples: {{ site.ap_name_examples }}
+
+# WLC Physical Connection Plan
+
+For hub and other business-critical sites, always deploy controllers in HA for redundancy and throughput. Sites that are not business critical can use a standalone controller. The typical LAN scenarios and considerations are:
+
+Sites with a redundant core (VSS, StackWise Virtual or a tandem pair):
+
+1. Always use multi-mode fiber between the controller and the core switches.
+2. Connect all controller uplink ports for the highest capacity.
+3. Distribute the uplinks evenly between the core switch members.
+4. Bundle the physical links in a port-channel.
+
+![Controller uplinks to a redundant core](fig_uplink_redundant_core.png){width=100%}
+
+
+Sites without switch redundancy:
+
+1. Multi-mode fiber between the controller and the switch is preferred.
+2. Copper Ethernet ports are acceptable when fiber ports are not available.
+3. Connect all controller uplink ports for the highest capacity where possible.
+4. Smaller sites with lower capacity needs can use an even number of controller ports.
+5. Bundle the physical links in a port-channel.
+
+![Controller uplinks to a single switch](fig_uplink_single_switch.png){width=60%}
+
+
+# Deployment Procedure
+
+A successful WLAN deployment depends on other teams for some steps, depending on the facility's resources and site access. Plan and submit orders, work requests, the change plan and communications early.
+
+High-level deployment procedure for the network engineer:
+
+{% for step in procedure %}
+{% if step.level == "2" %}
+    - {{ step.text | render }}
+{% else %}
+1. {{ step.text | render }}
+{% endif %}
+{% endfor %}
+
+# Initial Configuration
+
+When the controller comes out of the box, complete the initial configuration in a staging environment over the console, for basic network connectivity. For an HA pair, complete the initial configuration on both controllers and connect them to the production network as two standalone controllers before HA pairing.
+
+This guide uses {{ site.wlc_hostname }} ({{ site.wlc_model }}) as the example. Apart from the number of physical interfaces, the configuration is the same on the C9800-L, C9800-40 and C9800-80.
+
+1. Power up the controller.
+2. Connect to the console port with an RJ45 or USB serial cable.
+3. Open a terminal emulator (for example SecureCRT or PuTTY) to reach the CLI.
+4. At "Would you like to enter the initial configuration dialog? [yes/no]", enter **no** to skip the Day-0 wizard.
+5. At the `WLC>` prompt, enter `enable` to reach EXEC mode (`WLC#`).
+6. Paste the configuration below one block at a time.
+
+```text
+{% with unit = units[0] %}{% include "cli/initial.j2" %}{% endwith %}
+```
+
+{% if ha %}
+Repeat on the secondary controller, {{ site.wlc_ha_hostname }}, with its own hostname, management IP and service port IP:
+
+```text
+{% with unit = units[1] %}{% include "cli/initial.j2" %}{% endwith %}
+```
+
+{% endif %}
+Notes:
+
+{% if site.service_port_ip %}
+- `GigabitEthernet0` is the service port, reserved for out-of-band management. Configure it only for a direct connection, or when the site has a true out-of-band network that is not routable to the management VLAN.
+{% else %}
+- The service port (`GigabitEthernet0`) is not used at this site.
+{% endif %}
+- A country code must be configured to bypass the Day-0 wizard in the GUI.
+{% if uplinks | selectattr("role", "equalto", "shutdown") | list %}
+- Unused copper ports are shut down unless the site switch has no fiber ports.
+{% endif %}
+
+With the basic access and network configuration complete, configure the matching {{ "port-channel and " if site.port_channel }}trunk with the management VLAN on the switch. When both sides are ready, install and connect the controller in production. The controller CLI and GUI should then be reachable by SSH and HTTPS at the management IP.
+
+# Software Upgrade
+
+The controller usually ships with an older software release. Download the standard release, **{{ site.software_version }}**, for the specific C9800 model from cisco.com. The image file is a `.bin` file named like `{{ site.software_image }}`. When the controller is reachable in production, SSH to it and copy the image over FTP, then upgrade in install mode.{% if ha %} Both controllers must run the same release before HA pairing, so run this procedure on each controller.{% endif %}
+
+
+```text
+{% include "cli/upgrade.j2" %}
+```
+
+AP image pre-download is not available in bundle mode. Skip Step 5 on a new controller with no APs joined.
+
+{% if ha %}
+# HA Pairing
+
+An HA pair of controllers is required for hubs and all mission-critical sites to minimize downtime. With HA SSO (Stateful Switchover), APs build their CAPWAP tunnel to the active controller, which mirrors the AP and client database to the standby. If the active controller fails, the standby takes over: APs do not go back to discovery and clients stay connected.
+
+HA SSO pair requirements:
+
+- Both controllers must be the same model and form factor. HA between a C9800-L-C and a C9800-L-F is not supported.
+- Both controllers must run the same software release.
+- Both controllers must connect to the same WLAN management VLAN.
+- The pair needs four IP addresses in the WLAN management VLAN.
+- The RP (redundancy port) should be connected back-to-back, preferably with copper Ethernet. HA between a copper RP and a fiber RP is not supported.
+- A fiber RP supports only the Cisco GLC-LH-SMD and GLC-SX-MMD SFPs, not SFP-10G-SR or other models.
+
+![HA pair with RMI + RP connections](fig_ha_rmi_rp.png){width=100%}
+
+
+Connect the RP back-to-back before configuring HA. If a direct connection is not possible, extend the copper or fiber through a patch panel. Do not connect the RPs through a switch and VLAN; that only applied to RP mode on older IOS-XE releases and AireOS.
+
+Use RMI + RP for the HA pairing. RMI (Redundancy Management Interface) uses the management VLAN as a second link between the active and standby controllers, in addition to the RP. It adds a default-gateway check, so the pair can tell whether a failure affects a link or a controller.
+
+For the initial deployment, the primary controller is chassis 1 with the higher priority (2) and becomes active. The secondary is chassis 2 with the lower priority (1) and becomes standby.
+
+| Role | Hostname | Address |
+|---|---|---|
+| Primary management IP | {{ site.wlc_hostname }} | {{ site.wlc_mgmt_ip }} |
+| Secondary management IP | {{ site.wlc_ha_hostname }} | {{ ha_ips.wlc_ha_mgmt_ip }} |
+| Primary redundancy management IP | {{ site.wlc_hostname }} | {{ ha_ips.rmi_primary_ip }} |
+| Secondary redundancy management IP | {{ site.wlc_ha_hostname }} | {{ ha_ips.rmi_secondary_ip }} |
+
+Table: HA addressing
+
+On the primary controller:
+
+```text
+{% include "cli/ha_primary.j2" %}
+```
+
+On the secondary controller:
+
+```text
+{% include "cli/ha_secondary.j2" %}
+```
+
+Reload both controllers at the same time. When they come back, they form the HA pair automatically under the primary hostname and management IP. The primary is active and the secondary is standby; the secondary management IP is no longer reachable. Check the redundancy state with `show chassis` and `show redundancy`. After pairing, the primary/secondary designation no longer matters: HA SSO only ensures that one controller is active and the other is standby.
+
+{% endif %}
+# Full Configuration
+
+With the software{% if ha %} and HA pairing{% endif %} complete and stable, configure the controller to the production standard with all Wi-Fi services. SSH to the controller and paste the blocks below in order. Each block saves the configuration so that the sections are applied and saved in sequence.
+
+## Global Configuration
+
+```text
+{% include "cli/full/01_global.j2" %}
+```
+
+## VLAN and Interface Configuration
+
+```text
+{% include "cli/full/02_vlans.j2" %}
+```
+
+## RADIUS Configuration
+
+Client authentication uses {{ doc.nac_system }}. Every controller must have all RADIUS servers and CoA clients below.
+
+| Method list command |
+|---|
+{% for a in aaa_lines if a.stage == "radius" %}
+| `{{ a.line | cell }}` |
+{% endfor %}
+
+Table: Client AAA method lists
+
+```text
+{% include "cli/full/03_radius.j2" %}
+```
+
+## TACACS+ Configuration
+
+Admin authentication uses TACACS+ on {{ doc.tacacs_system }}. Add only the servers for the site's region. The admin method lists are applied to the login lines only at the end of the deployment.
+
+```text
+{% include "cli/full/04_tacacs.j2" %}
+```
+
+## WLAN Configuration
+
+| SSID | WLAN ID | Security | VLAN | QoS | Purpose |
+|---|---|---|---|---|---|
+{% for w in wlans %}
+| {{ w.ssid | cell }}{{ " (hidden)" if not yes(w.broadcast_ssid) }} | {{ w.wlan_id }} | {{ w.security_summary | cell }} | {{ w.vlan | cell }}{{ " via anchor" if w.anchors }} | {{ w.qos_mode if w.qos_mode not in ("", "none") else (w.service_policy_in or "–") }} | {{ w.purpose | cell }} |
+{% endfor %}
+
+Table: WLAN services
+
+Each WLAN has a policy profile (VLAN, AAA, timers, QoS) and a WLAN profile (SSID and security). AutoQoS, where used, is applied in EXEC mode between the two parts.{% if wlans | selectattr("anchors") | list %} WLANs with mobility anchors tunnel client traffic to the anchor controllers listed in their policy profile; their VLAN must exist on the anchor.{% endif %}
+
+
+{% if extras.before_wlans %}
+### Prerequisites for the WLANs
+
+These site-specific objects are referenced by the WLAN and policy profiles, so they are configured first.
+
+{% for e in extras.before_wlans %}
+- {{ e.title }}
+{% endfor %}
+
+```text
+{% with position = "before_wlans" %}{% include "cli/full/extra.j2" %}{% endwith %}
+```
+
+{% endif %}
+{% for w in wlans %}
+### {{ w.ssid }}
+
+{{ w.purpose }}{{ "." if w.purpose and not w.purpose.endswith(".") }} Security: {{ w.security_summary }}. Policy profile: `{{ w.policy_profile }}`.{% if w.anchors %} Anchored to {{ w.anchors | map(attribute="ip") | join(", ") }}.{% endif %}
+
+
+```text
+{% include "cli/full/wlan.j2" %}
+```
+
+{% endfor %}
+{% if yes(site.guest_cwa) %}
+## Guest Web Authentication
+
+Guest access uses CWA (Central Web Authentication): {{ doc.nac_system }} returns the portal redirect through RADIUS, and the redirect ACL named in its authorization profile must match **{{ site.guest_preauth_acl }}** on the controller. In the redirect ACL, `deny` means "not redirected" and `permit` means "redirected to the portal". The web-auth virtual IP must be a non-routable address.
+
+```text
+{% include "cli/full/05_guest_cwa.j2" %}
+```
+
+{% endif %}
+## 5 GHz RF Configuration
+
+```text
+{% with band = "5ghz" %}{% include "cli/full/06_rf_band.j2" %}{% endwith %}
+```
+
+## 2.4 GHz RF Configuration
+
+```text
+{% with band = "24ghz" %}{% include "cli/full/06_rf_band.j2" %}{% endwith %}
+```
+
+{% if radio_profiles %}
+## Radio Antennas Configuration
+
+Radio profiles set the number of antennas used per radio slot. For general use of a tri-radio AP such as the C9130AX, the 2.4 GHz radio (slot 0) uses 4 antennas (4x4 MIMO), the 5 GHz radio in slot 1 uses 8 antennas (8x8 MIMO), and the 5 GHz radio in slot 2 is disabled with 0 antennas. In high-density locations such as an auditorium, slot 1 and slot 2 can each use 4 antennas. This enables the macro-micro cell mode of the dual 5 GHz radios, so each AP can serve more simultaneous clients.
+
+```text
+{% include "cli/full/07_radio.j2" %}
+```
+
+![Single 5 GHz cell vs dual 5 GHz macro-micro cells](fig_macro_micro_cell.png){width=100%}
+
+
+{% endif %}
+## Tags Configuration
+
+IOS-XE controllers use tags to bundle the profiles. Each AP gets one site tag, one policy tag and one RF tag, so different areas can have different Wi-Fi services and RF settings.
+
+- **Site tag** – AP join profile settings (primed controller, country, NTP, syslog, USB).
+- **Policy tag** – which WLANs are broadcast and with which policy profile. Create an area-specific policy tag when an area needs a different set of SSIDs, for example an IoT lab that adds the IoT SSID.
+- **RF tag** – RF profiles per band and radio profiles per slot. Create an area-specific RF tag for areas with higher or lower client density, so RRM selects a more suitable TX power range.
+
+| Policy tag | WLANs |
+|---|---|
+{% for t in policy_tags %}
+| {{ t.name | cell }} | {{ t.wlan_list | join(", ") | cell }} |
+{% endfor %}
+
+Table: Policy tags
+
+| RF tag | RF profiles (2.4 GHz, 5 GHz) | Radio profiles (slot 0, 1, 2) |
+|---|---|---|
+{% for t in rf_tags %}
+| {{ t.name | cell }} | {{ [t.rf_profile_24ghz, t.rf_profile_5ghz] | select | join(", ") | cell }} | {{ ([t.slot0_radio_profile, t.slot1_radio_profile, t.slot2_radio_profile] | select | join(", ")) or "–" }} |
+{% endfor %}
+
+Table: RF tags
+
+```text
+{% include "cli/full/08_tags.j2" %}
+```
+
+{% if locations %}
+## Location Configuration
+
+A location bundles a policy tag, RF tag and site tag at the highest level of the configuration, much like an AP group on AireOS. Each AP belongs to exactly one location.
+
+| Location | Policy tag | RF tag | Site tag | Applies to |
+|---|---|---|---|---|
+{% for loc in locations %}
+| {{ loc.name | cell }} | {{ loc.policy_tag | cell }} | {{ loc.rf_tag | cell }} | {{ loc.site_tag | cell }} | {{ loc.applies_to | cell }} |
+{% endfor %}
+
+Table: Location tags
+
+```text
+{% include "cli/full/09_locations.j2" %}
+```
+
+Best practice:
+
+- Put most APs in the site's general location.
+- Create a specific location only for APs in a special area, such as a conference center, cafeteria or lab that needs different SSIDs or RF settings.
+
+{% endif %}
+{% if ap_filters or ap_static_tags %}
+## AP Tag Assignment
+
+{% if ap_filters %}
+AP filters assign tags automatically from the AP name. Filters are evaluated in priority order (0 first); static per-AP tags take precedence over filters.
+
+| Priority | Filter | AP name regex | Policy tag | RF tag | Site tag |
+|---|---|---|---|---|---|
+{% for f in ap_filters | sort(attribute="priority") %}
+| {{ f.priority }} | {{ f.name | cell }} | `{{ f.name_regex | cell }}` | {{ f.policy_tag | cell }} | {{ f.rf_tag | cell }} | {{ f.site_tag | cell }} |
+{% endfor %}
+
+Table: AP filters
+
+{% endif %}
+{% if ap_static_tags %}
+{{ ap_static_tags | length }} APs have static tags, assigned by Ethernet MAC address:
+
+| Policy tag | RF tag | Site tag | APs |
+|---|---|---|---|
+{% for s in static_summary %}
+| {{ s.policy_tag | cell }} | {{ s.rf_tag | cell }} | {{ s.site_tag | cell }} | {{ s.count }} |
+{% endfor %}
+
+Table: Static AP tag assignments (summary; the full list is in the CLI file)
+
+{% endif %}
+{% if ap_static_tags | length > 40 %}
+The configuration below shows the filters; the {{ ap_static_tags | length }} static AP entries are in the full configuration CLI file.
+
+```text
+{% with ap_static_tags = [] %}{% include "cli/full/09b_ap_assignment.j2" %}{% endwith %}
+```
+{% else %}
+```text
+{% include "cli/full/09b_ap_assignment.j2" %}
+```
+{% endif %}
+
+{% endif %}
+## Administrative Configuration
+
+The last-resort local credentials are obtained from {{ site.lr_source }}. The admin ACL limits SSH and HTTPS management to these networks:
+
+| Action | Network | Wildcard | Note |
+|---|---|---|---|
+{% for a in admin_acl %}
+| {{ a.action }} | {{ a.network }} | {{ a.wildcard or "host" }} | {{ a.note | cell }} |
+{% endfor %}
+
+Table: Admin access ACL {{ site.admin_acl }}
+
+```text
+{% include "cli/full/10_admin.j2" %}
+```
+
+{% if extras.after_global or extras.end %}
+## Site-Specific Configuration
+
+The following blocks hold site-specific configuration that the standard sections do not cover.
+
+{% for e in extras.after_global + extras.end %}
+- {{ e.title }}
+{% endfor %}
+
+{% if extras.after_global %}
+```text
+{% with position = "after_global" %}{% include "cli/full/extra.j2" %}{% endwith %}
+```
+
+{% endif %}
+{% if extras.end %}
+```text
+{% with position = "end" %}{% include "cli/full/extra.j2" %}{% endwith %}
+```
+
+{% endif %}
+{% endif %}
+At this point the controller configuration is complete and ready for production. Continue with AP deployment and association.
+
+## Enable TACACS+ Admin Login
+
+When the controller has been onboarded into {{ doc.tacacs_system }}, enable TACACS+ for admin access. Do not use the TACACS+ commands for IOS-XE routers and switches; use the controller-specific configuration from the TACACS+ section above.
+
+```text
+{% include "cli/enable_tacacs.j2" %}
+```
+
+# AP Association
+
+As APs are installed they should discover and join the controller automatically, or join through the Cisco Plug and Play portal, where an engineer can apply a controller profile to redirect them to the correct controller. On first join, each AP updates its software and basic configuration from the controller. Then use the GUI (HTTPS) to name the APs and assign them to locations.
+
+To name the APs on the controller:
+
+1. Go to **Configuration > Wireless > Access Points**.
+2. Joined APs are listed with their default name (based on the MAC address).
+3. Click an AP name to edit it.
+4. Rename the AP following the standard `{{ site.ap_name_pattern }}` (for example {{ site.ap_name_examples }}).
+5. Enter a location description for the AP.
+6. Click **Update & Apply to Device**, and repeat until every AP is named.
+7. Click **Save Configuration**.
+
+To update the AP name in the switch port descriptions:
+
+1. SSH to the access switch the APs connect to.
+2. Run `show cdp neighbors` to match APs to switch ports.
+3. For each port, enter `description <AP name>` in interface configuration mode.
+4. Run `write memory`.
+
+To assign APs to a location (each AP can belong to only one location):
+
+1. Go to **Configuration > Tags & Profiles > Tags > AP > Location**.
+2. For a new site, click the site's general location name and open **AP Provisioning**.
+3. Joined APs appear in the left list; the right list (APs in this location) should be empty.
+4. Select the APs, click the arrow to move them to the right list, then click **Update & Apply to Device**. The APs reboot and apply the location's policy and RF tags.
+5. For APs in a specific area, open that location, filter the left list by AP name (for example `{{ site.ap_name_filter_example }}` for one floor), move the matching APs and apply.
+6. To move APs between locations, open their current location, filter the right list, remove them with the minus button and apply (they reboot with no tags), then add them to the new location.
+7. Click **Save Configuration**.
+
+When all APs are in the correct locations, browse the GUI to check the configuration applied from the CLI, test the Wi-Fi services and client connectivity, and create or update the AP maps in the {{ doc.monitoring_tool }}.
+
+# Appendix A: Site Parameter Summary
+
+| Parameter | Value |
+|---|---|
+| Customer / site | {{ doc.customer | cell }} / {{ site.site_name | cell }} ({{ site.site_code | cell }}) |
+| Controller model | {{ site.wlc_model }} |
+| Hostname | {{ site.wlc_hostname }}{% if ha %} (secondary before pairing: {{ site.wlc_ha_hostname }}){% endif %} |
+| Management VLAN / IP | {{ mgmt.vlan_id }} / {{ site.wlc_mgmt_ip }} {{ site.wlc_mgmt_mask }}, gateway {{ site.wlc_mgmt_gateway }} |
+| HA | {{ "SSO pair, RMI " ~ ha_ips.rmi_primary_ip ~ " / " ~ ha_ips.rmi_secondary_ip if ha else "Standalone" }} |
+| Software | {{ site.software_version | cell }} |
+| Country / time zone | {{ site.country_code }} / {{ site.timezone_name }} {{ site.timezone_offset }} |
+| Mobility group / RF group | {{ site.mobility_group }} / {{ site.rf_network }} |
+| RADIUS groups / TACACS+ groups | {{ radius_groups | map(attribute="name") | join(", ") | cell }} / {{ tacacs_groups | map(attribute="name") | join(", ") | cell }} |
+| WLANs | {{ wlans | map(attribute="ssid") | join(", ") | cell }} |
+| Policy tags | {{ policy_tags | map(attribute="name") | join(", ") | cell }} |
+{% if locations %}
+| Locations | {{ locations | map(attribute="name") | join(", ") | cell }} |
+{% endif %}
+{% if ap_static_tags %}
+| APs with static tags | {{ ap_static_tags | length }} |
+{% endif %}
+
+Table: Site parameter summary
+
+{% if findings %}
+# Appendix B: Findings and Recommendations
+
+| Severity | Area | Finding | Recommendation |
+|---|---|---|---|
+{% for f in findings %}
+| {{ f.severity | cell }} | {{ f.area | cell }} | {{ f.finding | cell }} | {{ f.recommendation | cell }} |
+{% endfor %}
+
+Table: Findings and recommendations
+
+{% endif %}
+# Appendix {{ "C" if findings else "B" }}: Placeholders
+
+Replace these placeholders at deployment time. Obtain credentials and shared secrets from {{ site.lr_source }}; never record them in this document.
+
+{% for p in placeholders %}
+- `{{ p }}`
+{% endfor %}

@@ -1,0 +1,40 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+configure terminal
+{% if ap_filters %}
+!
+! --- AP filters (tags assigned by AP-name regular expression) ---
+{% for f in ap_filters %}
+ap filter name "{{ f.name }}"
+ ap name-regex {{ f.name_regex }}
+{% if f.policy_tag %}
+ tag policy {{ f.policy_tag }}
+{% endif %}
+{% if f.rf_tag %}
+ tag rf {{ f.rf_tag }}
+{% endif %}
+{% if f.site_tag %}
+ tag site {{ f.site_tag }}
+{% endif %}
+{% endfor %}
+{% for f in ap_filters | sort(attribute="priority") %}
+ap filter priority {{ f.priority }} filter-name "{{ f.name }}"
+{% endfor %}
+{% endif %}
+{% if ap_static_tags %}
+!
+! --- Static AP tags ({{ ap_static_tags | length }} APs, by Ethernet MAC) ---
+{% for a in ap_static_tags %}
+ap {{ a.ap_mac }}
+{% if a.policy_tag %}
+ policy-tag {{ a.policy_tag }}
+{% endif %}
+{% if a.rf_tag %}
+ rf-tag {{ a.rf_tag }}
+{% endif %}
+{% if a.site_tag %}
+ site-tag {{ a.site_tag }}
+{% endif %}
+{% endfor %}
+{% endif %}
+end
+write memory

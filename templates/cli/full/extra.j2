@@ -1,0 +1,13 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+{% for e in extras[position] %}
+! --- {{ e.title }} ---
+configure terminal
+{% for line in e.cli.splitlines() if line.strip() %}
+{{ line.rstrip() }}
+{% endfor %}
+end
+write memory
+{% if not loop.last %}
+!
+{% endif %}
+{% endfor %}

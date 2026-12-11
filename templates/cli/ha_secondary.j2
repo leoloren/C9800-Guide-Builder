@@ -1,0 +1,14 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+! --- On the SECONDARY ({{ site.wlc_ha_hostname }}): renumber to chassis 2 (EXEC mode, default priority 1) ---
+chassis 1 renumber 2
+show chassis
+!
+! --- Redundancy management (RMI) and gateway check ---
+configure terminal
+redun-management interface Vlan{{ mgmt.vlan_id }} chassis 2 address {{ ha_ips.rmi_secondary_ip }} chassis 1 address {{ ha_ips.rmi_primary_ip }}
+management gateway-failover enable
+end
+write memory
+!
+! --- When the primary is also configured, reload BOTH controllers at the same time ---
+! reload

@@ -1,0 +1,64 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+configure terminal
+!
+! --- RADIUS servers for client authentication ---
+{% for s in radius_servers %}
+radius server {{ s.name }}
+ address ipv4 {{ s.ip }} auth-port {{ s.auth_port or 1812 }} acct-port {{ s.acct_port or 1813 }}
+{% if s.timeout %}
+ timeout {{ s.timeout }}
+{% endif %}
+{% if s.retransmit %}
+ retransmit {{ s.retransmit }}
+{% endif %}
+ key {{ s.key }}
+{% endfor %}
+{% if coa_clients %}
+!
+! --- RADIUS CoA (dynamic authorization) clients ---
+aaa server radius dynamic-author
+{% for c in coa_clients %}
+ client {{ c.ip }}{{ " server-key " ~ c.key if c.key }}
+{% endfor %}
+{% endif %}
+!
+! --- RADIUS server groups ---
+{% for g in radius_groups %}
+aaa group server radius {{ g.name }}
+{% for s in csv(g.servers) %}
+ server name {{ s }}
+{% endfor %}
+{% if g.deadtime %}
+ deadtime {{ g.deadtime }}
+{% endif %}
+{% endfor %}
+{% set radius_aaa = aaa_lines | selectattr("stage", "equalto", "radius") | list %}
+{% if radius_aaa %}
+!
+! --- AAA method lists for clients (the first accounting identity line asks for confirmation; the 'y' answers it) ---
+{% set ns = namespace(confirmed=false) %}
+{% for a in radius_aaa %}
+{{ a.line }}
+{% if not ns.confirmed and a.line.startswith("aaa accounting identity") %}
+y
+{% set ns.confirmed = true %}
+{% endif %}
+{% endfor %}
+{% endif %}
+{% if site.aaa_policy %}
+!
+! --- Wireless AAA policies (NAS-ID = AP MAC + SSID) ---
+wireless aaa policy {{ site.aaa_policy }}
+ nas-id option1 ap-mac
+ nas-id option2 ssid
+wireless aaa policy default-aaa-policy
+ nas-id option1 ap-mac
+ nas-id option2 ssid
+{% endif %}
+{% if site.radius_global_cli %}
+!
+! --- RADIUS attributes, timers and 802.1X/EAP settings ---
+{{ site.radius_global_cli }}
+{% endif %}
+end
+write memory

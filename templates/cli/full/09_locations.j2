@@ -1,0 +1,13 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+configure terminal
+{% for loc in locations %}
+!
+! --- Location: {{ loc.name }} ---
+ap location name {{ loc.name }}
+ description "{{ loc.description }}"
+ tag policy {{ loc.policy_tag }}
+ tag rf {{ loc.rf_tag }}
+ tag site {{ loc.site_tag }}
+{% endfor %}
+end
+write memory

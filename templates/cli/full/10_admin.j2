@@ -1,0 +1,50 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+configure terminal
+!
+{% if site.admin_acl and admin_acl %}
+! --- Admin access ACL (VTY and HTTPS) ---
+no ip access-list standard {{ site.admin_acl }}
+ip access-list standard {{ site.admin_acl }}
+{% for a in admin_acl %}
+ {{ loop.index * 10 }} {{ a.action }} {{ a.network }}{{ " " ~ a.wildcard if a.wildcard }}
+{% endfor %}
+ {{ (admin_acl | length + 1) * 10 }} deny any
+!
+{% endif %}
+! --- Last-resort local admin (credentials from {{ site.lr_source }}) ---
+enable secret {{ site.lr_enable_secret }}
+username {{ site.lr_admin }} privilege 15 secret {{ site.lr_admin_password }}
+line vty 0 {{ site.vty_last }}
+ password {{ site.lr_line_password }}
+{% if site.admin_acl and admin_acl %}
+ access-class {{ site.admin_acl }} in
+ip http access-class ipv4 {{ site.admin_acl }}
+{% endif %}
+{% for s in site_tags if yes(s.ap_mgmt_user) %}
+ap profile {{ s.ap_join_profile }}
+ mgmtuser username {{ site.ap_mgmt_username }} password 0 {{ site.ap_mgmt_password }} secret 0 {{ site.ap_mgmt_secret }}
+{% endfor %}
+{% if yes(site.snmp_v3) %}
+!
+! --- SNMPv3 ---
+snmp-server view V3Read iso included
+{% if yes(site.snmp_write) %}
+snmp-server view V3Write iso included
+{% endif %}
+snmp-server view V3Notify iso included
+snmp-server group {{ site.snmp_group }} v3 auth read V3Read{{ " write V3Write" if yes(site.snmp_write) }} notify V3Notify
+snmp-server group {{ site.snmp_group }} v3 priv read V3Read{{ " write V3Write" if yes(site.snmp_write) }} notify V3Notify
+snmp-server user {{ site.snmp_user }} {{ site.snmp_group }} v3 auth sha {{ site.snmp_auth_password }} priv aes 128 {{ site.snmp_priv_password }}
+{% for h in snmp_hosts %}
+snmp-server host {{ h.ip }} version 3 auth {{ site.snmp_user }} config
+{% endfor %}
+snmp-server manager
+{% endif %}
+{% if yes(site.netconf) %}
+!
+! --- NETCONF / YANG ---
+netconf-yang
+netconf-yang ssh port 830
+{% endif %}
+end
+write memory

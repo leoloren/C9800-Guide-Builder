@@ -1,0 +1,21 @@
+# Customer data and generated outputs never belong in this repository
+*.docx
+!templates/reference.docx
+*.pdf
+*.xlsx
+*.xls
+*.zip
+*.log
+*.txt
+output_*/
+redacted/
+~$*
+
+# Python / tooling
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# macOS
+.DS_Store

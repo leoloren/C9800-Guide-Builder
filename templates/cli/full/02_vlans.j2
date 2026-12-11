@@ -1,0 +1,40 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+configure terminal
+!
+! --- Client VLANs ---
+{% for v in client_vlans %}
+vlan {{ v.vlan_id }}
+{% if v.name and v.name != "VLAN" ~ ("%04d" | format(v.vlan_id | int)) %}
+ name {{ v.name }}
+{% endif %}
+{% endfor %}
+{% set svis = client_vlans | selectattr("svi", "in", ["Y", "y", "Yes", "yes"]) | list %}
+{% if svis %}
+!
+! --- Client VLAN SVIs ---
+{% for v in svis %}
+interface Vlan{{ v.vlan_id }}
+{% if v.description %}
+ description {{ v.description }}
+{% endif %}
+ ip address {{ v.svi_ip }} {{ v.svi_mask }}
+{% for h in csv(v.helpers) %}
+ ip helper-address {{ h }}
+{% endfor %}
+{% endfor %}
+{% endif %}
+{% if trunk_vlans %}
+!
+! --- Allow the client VLANs on the uplink ---
+{% if site.port_channel %}
+interface Port-channel{{ site.port_channel }}
+ switchport trunk allowed vlan add {{ trunk_vlans | map(attribute="vlan_id") | join(",") }}
+{% else %}
+{% for u in uplink_members %}
+interface {{ u.interface }}
+ switchport trunk allowed vlan add {{ trunk_vlans | map(attribute="vlan_id") | join(",") }}
+{% endfor %}
+{% endif %}
+{% endif %}
+end
+write memory

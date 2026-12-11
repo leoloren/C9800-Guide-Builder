@@ -1,0 +1,105 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+! --- Enter configuration mode (after answering 'no' to the initial configuration dialog and typing 'enable') ---
+configure terminal
+!
+! --- Temporary local login and hostname ---
+service password-encryption
+enable secret {{ site.temp_password }}
+aaa new-model
+username {{ site.temp_admin }} privilege 15 secret {{ site.temp_password }}
+hostname {{ unit.hostname }}
+!
+! --- Management VLAN and SVI ---
+vlan {{ mgmt.vlan_id }}
+{% if mgmt.name %}
+ name {{ mgmt.name }}
+{% endif %}
+interface Vlan{{ mgmt.vlan_id }}
+{% if mgmt.description %}
+ description {{ mgmt.description }}
+{% endif %}
+ ip address {{ unit.mgmt_ip }} {{ site.wlc_mgmt_mask }}
+ no shutdown
+{% if site.port_channel %}
+!
+! --- Uplink port-channel ---
+interface Port-channel{{ site.port_channel }}
+ description {{ site.port_channel_description }}
+ switchport mode trunk
+{% if yes(site.mgmt_vlan_native) %}
+ switchport trunk native vlan {{ mgmt.vlan_id }}
+{% endif %}
+ switchport trunk allowed vlan {{ mgmt.vlan_id }}
+{% endif %}
+!
+! --- Uplink interfaces ---
+{% for u in uplink_members %}
+interface {{ u.interface }}
+{% if u.description %}
+ description {{ u.description }}
+{% endif %}
+ switchport mode trunk
+{% if yes(site.mgmt_vlan_native) %}
+ switchport trunk native vlan {{ mgmt.vlan_id }}
+{% endif %}
+ switchport trunk allowed vlan {{ mgmt.vlan_id }}
+{% if site.port_channel %}
+ negotiation auto
+ cdp enable
+ channel-group {{ site.port_channel }} mode {{ site.channel_group_mode }}
+{% endif %}
+{% endfor %}
+wireless management interface Vlan{{ mgmt.vlan_id }}
+{% set unused = uplinks | selectattr("role", "equalto", "shutdown") | list %}
+{% if unused %}
+!
+! --- Unused interfaces ---
+{% for u in unused %}
+interface {{ u.interface }}
+ shutdown
+{% endfor %}
+{% endif %}
+{% if unit.service_port_ip %}
+!
+! --- Service port (GigabitEthernet0, out-of-band management in VRF Mgmt-intf) ---
+interface GigabitEthernet0
+ ip address {{ unit.service_port_ip }} {{ site.service_port_mask }}
+{% endif %}
+!
+! --- Default gateway ---
+ip default-gateway {{ site.wlc_mgmt_gateway }}
+ip route 0.0.0.0 0.0.0.0 {{ site.wlc_mgmt_gateway }}
+!
+! --- HTTPS and SSH access ---
+ip http server
+ip http authentication local
+ip http secure-server
+ip tftp source-interface Vlan{{ mgmt.vlan_id }}
+ip ssh version 2
+line vty 0 {{ site.vty_last }}
+ privilege level 15
+ password {{ site.temp_password }}
+ length 0
+ transport input ssh
+{% if yes(site.mgmt_via_wireless) %}
+wireless mgmt-via-wireless
+{% endif %}
+!
+! --- Country code (radios must be shut down to change it; answer y to each prompt) ---
+ap dot11 24ghz shutdown
+y
+ap dot11 5ghz shutdown
+y
+{% if yes(site.radio_6ghz) %}
+ap dot11 6ghz shutdown
+y
+{% endif %}
+wireless country {{ site.country_code }}
+! On older IOS-XE releases use 'ap country {{ site.country_code }}' instead, and answer y to confirm
+no ap dot11 24ghz shutdown
+no ap dot11 5ghz shutdown
+{% if yes(site.radio_6ghz) %}
+no ap dot11 6ghz shutdown
+{% endif %}
+end
+write memory

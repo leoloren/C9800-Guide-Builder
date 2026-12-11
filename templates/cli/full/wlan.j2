@@ -1,0 +1,147 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+configure terminal
+!
+! --- {{ w.ssid }}: policy profile ---
+wireless profile policy {{ w.policy_profile }}
+{% if yes(w.aaa_override) %}
+ aaa-override
+{% endif %}
+{% if w.aaa_policy %}
+ aaa-policy {{ w.aaa_policy }}
+{% endif %}
+{% if w.accounting_list %}
+ accounting-list {{ w.accounting_list }}
+{% endif %}
+{% if w.policy_description %}
+ description "{{ w.policy_description }}"
+{% endif %}
+{% if not yes(w.exclusionlist) %}
+ no exclusionlist
+{% elif w.exclusion_timeout %}
+ exclusionlist timeout {{ w.exclusion_timeout }}
+{% endif %}
+{% if w.idle_timeout %}
+ idle-timeout {{ w.idle_timeout }}
+{% endif %}
+{% if yes(w.dhcp_required) %}
+ ipv4 dhcp required
+{% endif %}
+{% if w.flow_monitors == "basic" %}
+ ipv4 flow monitor wireless-avc-basic input
+ ipv4 flow monitor wireless-avc-basic output
+ ipv6 flow monitor wireless-avc-basic-ipv6 input
+ ipv6 flow monitor wireless-avc-basic-ipv6 output
+{% elif w.flow_monitors == "assurance" %}
+{% for af in ("ipv4", "ipv6") %}
+{% for direction in ("input", "output") %}
+{% for suffix in ("", "_dns", "_rtp") %}
+ {{ af }} flow monitor avc_{{ af }}_assurance{{ suffix }} {{ direction }}
+{% endfor %}
+{% endfor %}
+{% endfor %}
+{% endif %}
+{% for a in w.anchors %}
+ mobility anchor {{ a.ip }}{{ " priority " ~ a.priority if a.priority }}
+{% endfor %}
+{% if yes(w.nac) %}
+ nac
+{% endif %}
+{% if w.session_timeout %}
+ session-timeout {{ w.session_timeout }}
+{% endif %}
+{% if w.vlan %}
+ vlan {{ w.vlan }}
+{% endif %}
+{% for line in w.policy_extra_cli.splitlines() if line.strip() %}
+ {{ line.strip() }}
+{% endfor %}
+end
+{% if w.qos_mode and w.qos_mode != "none" %}
+!
+! --- AutoQoS ({{ w.qos_mode }}) – EXEC mode ---
+wireless autoqos policy-profile {{ w.policy_profile }} mode {{ w.qos_mode }}
+{% endif %}
+!
+! --- Enable the policy profile ---
+configure terminal
+wireless profile policy {{ w.policy_profile }}
+{% if w.service_policy_in %}
+ service-policy input {{ w.service_policy_in }}
+{% endif %}
+{% if w.service_policy_out %}
+ service-policy output {{ w.service_policy_out }}
+{% endif %}
+ no shutdown
+!
+! --- {{ w.ssid }}: WLAN profile ---
+wlan {{ w.wlan_name }} {{ w.wlan_id }} {{ w.ssid }}
+{% if not yes(w.broadcast_ssid) %}
+ no broadcast-ssid
+{% endif %}
+{% if yes(w.band_select) %}
+ band-select
+{% endif %}
+{% if yes(w.disable_chd) %}
+ no chd
+{% endif %}
+{% if yes(w.client_steering) %}
+ client-steering
+{% endif %}
+{% if yes(w.dot11g_only) %}
+ dot11bg 11g
+{% endif %}
+{% if w.dtim %}
+ dtim dot11 24ghz {{ w.dtim }}
+ dtim dot11 5ghz {{ w.dtim }}
+{% endif %}
+{% if w.mac_filter_list %}
+ mac-filtering {{ w.mac_filter_list }}
+{% endif %}
+{% if w.peer_blocking and w.peer_blocking != "none" %}
+ peer-blocking {{ w.peer_blocking }}
+{% endif %}
+{% for b in w.bands %}
+ radio policy dot11 {{ b }}
+{% endfor %}
+{% for line in w.wlan_extra_cli.splitlines() if line.strip() %}
+ {{ line.strip() }}
+{% endfor %}
+{% if w.ft == "on" %}
+ security ft
+{% elif w.ft == "off" %}
+ no security ft adaptive
+{% endif %}
+{% if w.wpa == "none" %}
+ no security wpa
+ no security wpa wpa2
+ no security wpa wpa2 ciphers aes
+ no security wpa akm dot1x
+{% else %}
+{% if w.wpa == "wpa3" %}
+ no security wpa wpa2
+{% endif %}
+{% if "wpa3" in w.wpa %}
+ security wpa wpa3
+{% endif %}
+{% if w.uses_key %}
+ security wpa psk set-key ascii 0 {{ w.psk }}
+{% endif %}
+{% if "dot1x" not in w.akm_list %}
+ no security wpa akm dot1x
+{% endif %}
+{% for akm in w.akm_cli %}
+ security wpa akm {{ akm }}
+{% endfor %}
+{% endif %}
+{% if w.auth_list %}
+ security dot1x authentication-list {{ w.auth_list }}
+{% endif %}
+{% if w.pmf != "none" %}
+ security pmf {{ w.pmf }}
+{% endif %}
+{% if yes(w.web_auth) %}
+ security web-auth{{ " parameter-map " ~ w.web_auth_map if w.web_auth_map }}
+{% endif %}
+ no shutdown
+end
+write memory

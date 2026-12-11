@@ -1,0 +1,32 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+configure terminal
+!
+! --- Guest redirect ACL (deny = not redirected, permit = redirected to the portal) ---
+no ip access-list extended {{ site.guest_preauth_acl }}
+ip access-list extended {{ site.guest_preauth_acl }}
+{% set bypass = csv(site.guest_preauth_bypass_ips) %}
+{% for ip in bypass %}
+ {{ loop.index * 10 }} deny ip any host {{ ip }}
+{% endfor %}
+{% for ip in bypass %}
+ {{ (bypass | length + loop.index) * 10 }} deny ip host {{ ip }} any
+{% endfor %}
+{% set base = bypass | length * 2 %}
+ {{ (base + 1) * 10 }} deny udp any any eq domain
+ {{ (base + 2) * 10 }} deny udp any eq domain any
+ {{ (base + 3) * 10 }} permit tcp any any eq www
+!
+! --- Web authentication parameter maps ---
+parameter-map type webauth global
+ type webauth
+ virtual-ip ipv4 {{ site.webauth_virtual_ip }}
+ max-http-conns 200
+ webauth-http-enable
+parameter-map type webauth {{ site.guest_webauth_map }}
+ type webauth
+ redirect for-login {{ site.guest_login_url }}
+ redirect on-success {{ site.guest_success_url }}
+ redirect portal ipv4 {{ site.guest_portal_ip }}
+ max-http-conns 200
+end
+write memory

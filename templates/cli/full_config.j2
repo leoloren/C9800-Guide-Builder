@@ -1,0 +1,48 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+{% include "cli/full/01_global.j2" %}
+{% if extras.after_global %}
+!
+{% with position = "after_global" %}{% include "cli/full/extra.j2" %}{% endwith %}
+{% endif %}
+!
+{% include "cli/full/02_vlans.j2" %}
+!
+{% include "cli/full/03_radius.j2" %}
+!
+{% include "cli/full/04_tacacs.j2" %}
+{% if yes(site.guest_cwa) %}
+!
+{% include "cli/full/05_guest_cwa.j2" %}
+{% endif %}
+{% if extras.before_wlans %}
+!
+{% with position = "before_wlans" %}{% include "cli/full/extra.j2" %}{% endwith %}
+{% endif %}
+{% for w in wlans %}
+!
+{% include "cli/full/wlan.j2" %}
+{% endfor %}
+!
+{% with band = "5ghz" %}{% include "cli/full/06_rf_band.j2" %}{% endwith %}
+!
+{% with band = "24ghz" %}{% include "cli/full/06_rf_band.j2" %}{% endwith %}
+{% if radio_profiles %}
+!
+{% include "cli/full/07_radio.j2" %}
+{% endif %}
+!
+{% include "cli/full/08_tags.j2" %}
+{% if locations %}
+!
+{% include "cli/full/09_locations.j2" %}
+{% endif %}
+{% if ap_filters or ap_static_tags %}
+!
+{% include "cli/full/09b_ap_assignment.j2" %}
+{% endif %}
+!
+{% include "cli/full/10_admin.j2" %}
+{% if extras.end %}
+!
+{% with position = "end" %}{% include "cli/full/extra.j2" %}{% endwith %}
+{% endif %}

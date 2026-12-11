@@ -1,0 +1,295 @@
+<!doctype html>
+<!-- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder · Author: Leo Lorenzo · Copyright (c) 2026 Leo Lorenzo · SPDX-License-Identifier: MIT -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>C9800 Guide Builder</title>
+<style>
+  :root { --blue:#1F4E79; --blue2:#2F6FB5; --ink:#1d2733; --muted:#6b7785; --line:#d9e1ea; --bg:#f4f6f9;
+          --ok:#1e7d3a; --okbg:#e7f5ec; --bad:#b3261e; --badbg:#fdecea; --warn:#a15c00; --warnbg:#fff4e0; }
+  * { box-sizing:border-box; }
+  body { margin:0; font:14px/1.45 -apple-system, "Segoe UI", Calibri, sans-serif; color:var(--ink); background:var(--bg); }
+  header { display:flex; align-items:center; gap:12px; padding:14px 22px; background:var(--blue); color:#fff; }
+  header .logo { width:34px; height:34px; border-radius:8px; background:#fff; color:var(--blue); display:grid; place-items:center; font-weight:800; }
+  header h1 { font-size:18px; margin:0; } header small { opacity:.8; }
+  header .local { margin-left:auto; font-size:12px; background:rgba(255,255,255,.15); padding:4px 10px; border-radius:20px; }
+  header .creator { text-align:right; font-size:12px; line-height:1.3; padding-left:14px; margin-left:4px; border-left:1px solid rgba(255,255,255,.35); }
+  header .creator b { display:block; font-size:14px; }
+  .outrow { display:flex; align-items:center; gap:10px; margin-top:14px; }
+  .outrow .path { flex:1; font-family:Menlo, monospace; font-size:12px; color:var(--blue); word-break:break-all; }
+  .wrap { display:grid; grid-template-columns:270px 1fr; height:calc(100vh - 62px); }
+  aside { border-right:1px solid var(--line); background:#fff; padding:16px; overflow:auto; }
+  aside h3 { margin:0 0 10px; font-size:13px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
+  .proj { border:1px solid var(--line); border-radius:10px; padding:10px; margin-bottom:10px; }
+  .proj b { display:block; } .proj .meta { color:var(--muted); font-size:12px; margin:2px 0 8px; }
+  .proj .row { display:flex; gap:6px; flex-wrap:wrap; }
+  main { overflow:auto; padding:22px 28px; }
+  .card { background:#fff; border:1px solid var(--line); border-radius:14px; padding:22px; margin-bottom:18px; max-width:980px; }
+  .card h2 { margin:0 0 4px; font-size:19px; color:var(--blue); } .card p.sub { margin:0 0 18px; color:var(--muted); }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:14px 18px; }
+  label { display:block; font-weight:600; font-size:13px; margin-bottom:5px; }
+  input[type=text], input[type=email] { width:100%; padding:9px 11px; border:1px solid var(--line); border-radius:8px; font-size:14px; }
+  input:focus { outline:2px solid var(--blue2); border-color:transparent; }
+  .drop { margin-top:18px; border:2px dashed #9fb5cf; border-radius:12px; padding:26px; text-align:center; background:#f8fbff; transition:.15s; }
+  .drop.over { background:#e8f1fc; border-color:var(--blue2); }
+  .drop .big { font-size:16px; font-weight:600; } .drop .file { margin-top:8px; font-family:Menlo, monospace; font-size:12px; color:var(--blue); word-break:break-all; }
+  button { font:inherit; border-radius:8px; border:1px solid var(--line); background:#fff; padding:8px 14px; cursor:pointer; }
+  button.primary { background:var(--blue); color:#fff; border-color:var(--blue); font-weight:600; }
+  button.small { padding:4px 9px; font-size:12px; }
+  button:disabled { opacity:.5; cursor:default; }
+  .actions { display:flex; gap:10px; margin-top:18px; align-items:center; }
+  .errors { color:var(--bad); background:var(--badbg); border-radius:8px; padding:10px 12px; margin-top:14px; display:none; }
+  .facts { display:grid; grid-template-columns:repeat(4, 1fr); gap:10px; margin-bottom:16px; }
+  .fact { background:var(--bg); border-radius:10px; padding:10px 12px; } .fact small { color:var(--muted); display:block; font-size:11px; text-transform:uppercase; }
+  .fact b { font-size:15px; word-break:break-word; }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; background:var(--blue); color:#fff; padding:7px 8px; font-weight:600; }
+  td { border-bottom:1px solid var(--line); padding:6px 8px; vertical-align:top; }
+  td input { width:100%; padding:5px 7px; border:1px solid var(--line); border-radius:6px; font-size:13px; }
+  .note { color:var(--warn); background:var(--warnbg); border-radius:8px; padding:8px 12px; margin:10px 0; font-size:13px; }
+  .steps { list-style:none; padding:0; margin:0 0 14px; } .steps li { padding:5px 0; color:var(--muted); }
+  .steps li.done { color:var(--ok); } .steps li.done::before { content:"✓ "; } .steps li.active { color:var(--blue); font-weight:600; }
+  .steps li.active::before { content:"● "; } .steps li:not(.done):not(.active)::before { content:"○ "; }
+  pre.log { background:#0f1b2a; color:#d6e4f5; border-radius:10px; padding:12px; max-height:260px; overflow:auto; font-size:12px; white-space:pre-wrap; }
+  .trust { display:grid; grid-template-columns:repeat(3, 1fr); gap:12px; margin-bottom:16px; }
+  .badge { border-radius:12px; padding:14px; } .badge h4 { margin:0 0 4px; font-size:13px; } .badge .v { font-size:20px; font-weight:700; }
+  .badge.ok { background:var(--okbg); color:var(--ok); } .badge.bad { background:var(--badbg); color:var(--bad); } .badge.warn { background:var(--warnbg); color:var(--warn); }
+  .chip { display:inline-block; padding:1px 8px; border-radius:10px; font-size:12px; font-weight:600; }
+  .High { background:var(--badbg); color:var(--bad); } .Medium { background:var(--warnbg); color:var(--warn); }
+  .Low { background:#e8f1fc; color:var(--blue2); } .Info { background:#eef0f3; color:var(--muted); }
+  details { margin:8px 0; } summary { cursor:pointer; font-weight:600; }
+  .files li { margin:3px 0; } .mono { font-family:Menlo, monospace; font-size:12px; }
+  .hidden { display:none; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">C9</div>
+  <div><h1>C9800 Guide Builder</h1><small>show tech-support wireless → configuration guide</small></div>
+  <div class="local">🔒 100% local – nothing leaves this Mac</div>
+  <div class="creator">Created by<b>Leo Lorenzo</b></div>
+</header>
+<div class="wrap">
+  <aside>
+    <h3>Recent projects</h3>
+    <div id="projects"><div class="meta" style="color:#6b7785">No projects yet.</div></div>
+  </aside>
+  <main>
+    <!-- 1. Inputs -->
+    <section id="view-input" class="card">
+      <h2>New guide</h2>
+      <p class="sub">Enter your details and the customer, then drop the controller's <span class="mono">show tech-support wireless</span>.</p>
+      <div class="grid2">
+        <div><label for="engineer">Your name</label><input id="engineer" type="text" placeholder="e.g. Jane Doe"></div>
+        <div><label for="email">Work email</label><input id="email" type="email" placeholder="name@company.com"></div>
+        <div><label for="customer">Customer name</label><input id="customer" type="text" placeholder="e.g. Acme Corporation"></div>
+        <div><label for="short">Customer short code</label><input id="short" type="text" placeholder="e.g. ACME"></div>
+      </div>
+      <div id="drop" class="drop">
+        <div class="big">Drop the show tech file here</div>
+        <div style="color:#6b7785;margin-top:4px">or <button id="browse" class="small">Browse…</button></div>
+        <div id="file" class="file"></div>
+      </div>
+      <div class="outrow"><label style="margin:0">Output folder</label>
+        <span id="outroot" class="path">Not set – choose where customer folders are created</span>
+        <button id="choose-out" class="small">Choose…</button></div>
+      <div id="input-errors" class="errors"></div>
+      <div class="actions"><button id="analyze" class="primary">Analyze</button><span id="analyzing" class="hidden" style="color:#6b7785">Reading the show tech…</span></div>
+    </section>
+
+    <!-- 2. Review -->
+    <section id="view-review" class="card hidden">
+      <h2>Review &amp; confirm</h2>
+      <p class="sub">Check what was found and adjust anything the parser can only guess before building.</p>
+      <div id="facts" class="facts"></div>
+      <div id="notes"></div>
+      <div class="grid2" style="margin:6px 0 16px">
+        <div><label for="site_name">Site name</label><input id="site_name" type="text"></div>
+        <div><label for="doc_title">Document title</label><input id="doc_title" type="text" value="WLAN Cisco Catalyst 9800 WLC Configuration Guide"></div>
+        <div><label for="doc_subtitle">Subtitle</label><input id="doc_subtitle" type="text" placeholder="Site {{ site.site_code }} – {{ site.wlc_hostname }}"></div>
+        <div><label>Output folder</label><div id="outfolder" class="mono" style="padding-top:8px;word-break:break-all"></div></div>
+      </div>
+      <label>WLANs – edit the purpose shown in the guide</label>
+      <table id="wlans"><thead><tr><th>SSID</th><th>ID</th><th>Security</th><th>VLAN</th><th style="width:38%">Purpose</th></tr></thead><tbody></tbody></table>
+      <details><summary id="extras-summary">Site-specific configuration carried over verbatim</summary><ul id="extras" class="files"></ul></details>
+      <div class="actions"><button id="back">Back</button><button id="build" class="primary">Build guide</button></div>
+    </section>
+
+    <!-- 3. Progress -->
+    <section id="view-progress" class="card hidden">
+      <h2 id="progress-title">Building…</h2>
+      <p class="sub">Microsoft Word may open briefly in the background to fill in page numbers and export the PDF.</p>
+      <ul id="steps" class="steps"></ul>
+      <pre id="log" class="log"></pre>
+    </section>
+
+    <!-- 4. Results -->
+    <section id="view-results" class="card hidden">
+      <h2 id="results-title">Guide ready</h2>
+      <p class="sub" id="results-folder"></p>
+      <div id="trust" class="trust"></div>
+      <div id="word-msg"></div>
+      <div class="actions" style="margin-top:6px">
+        <button id="open-docx" class="primary">Open guide</button>
+        <button id="open-pdf">Open PDF</button>
+        <button id="open-folder">Open folder</button>
+        <button id="zip">Zip deliverables</button>
+        <button id="redact">Redacted copy + zip</button>
+        <button id="new">New guide</button>
+      </div>
+      <div id="share-msg" class="note hidden"></div>
+      <details open><summary>Findings &amp; recommendations</summary><div id="findings"></div></details>
+      <details><summary id="ph-summary">Placeholders to fill at deployment</summary><ul id="placeholders" class="files mono"></ul></details>
+      <details><summary>Files</summary><ul id="files" class="files mono"></ul></details>
+      <details><summary>Fidelity details</summary><pre id="fidelity" class="log"></pre></details>
+    </section>
+  </main>
+</div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const api = () => window.pywebview.api;
+let filePath = "", shortEdited = false, summary = null, lastResult = null, pollTimer = null;
+
+function show(view) {
+  for (const v of ["input", "review", "progress", "results"]) $("view-" + v).classList.toggle("hidden", v !== view);
+}
+function setFile(path) {
+  filePath = path || "";
+  $("file").textContent = filePath ? "📄 " + filePath : "";
+}
+window.onFileDropped = (path) => { $("drop").classList.remove("over"); if (path) setFile(path); };
+
+async function init() {
+  const s = await api().get_settings();
+  $("engineer").value = s.engineer; $("email").value = s.email;
+  if (s.output_root) $("outroot").textContent = s.output_root;
+  renderProjects(s.projects);
+}
+window.addEventListener("pywebviewready", init);
+
+let projects = [];
+function renderProjects(list) {
+  projects = list || [];
+  if (!projects.length) return;
+  $("projects").innerHTML = projects.map((p, i) => `
+    <div class="proj"><b>${esc(p.customer)}</b>
+      <div class="meta">${esc(p.hostname)} · v${esc(p.latest_version)} · ${esc(p.updated)}</div>
+      <div class="row">
+        <button class="small" onclick="api().open_path(projects[${i}].latest_dir)">Open</button>
+        <button class="small" onclick="api().edit_workbook(${i})">Edit workbook</button>
+        <button class="small" onclick="startRebuild(${i})">Rebuild</button>
+      </div></div>`).join("");
+}
+
+let shortTimer;
+$("customer").addEventListener("input", () => {
+  clearTimeout(shortTimer);
+  shortTimer = setTimeout(async () => { if (!shortEdited) $("short").value = await api().suggest_short($("customer").value); }, 250);
+});
+$("short").addEventListener("input", () => { shortEdited = $("short").value.trim() !== ""; });
+for (const ev of ["dragenter", "dragover"]) $("drop").addEventListener(ev, () => $("drop").classList.add("over"));
+$("drop").addEventListener("dragleave", () => $("drop").classList.remove("over"));
+$("browse").onclick = async () => { const p = await api().choose_file(); if (p) setFile(p); };
+$("choose-out").onclick = async () => { const p = await api().choose_output_folder(); if (p) $("outroot").textContent = p; };
+
+$("analyze").onclick = async () => {
+  $("input-errors").style.display = "none";
+  $("analyze").disabled = true; $("analyzing").classList.remove("hidden");
+  const r = await api().analyze(filePath, $("engineer").value, $("email").value, $("customer").value, $("short").value);
+  $("analyze").disabled = false; $("analyzing").classList.add("hidden");
+  if (!r.ok) { $("input-errors").innerHTML = r.errors.map(esc).join("<br>"); $("input-errors").style.display = "block"; return; }
+  summary = r.summary; renderReview(); show("review");
+};
+
+function renderReview() {
+  const s = summary;
+  const facts = [["Controller", s.hostname], ["Model", s.model], ["IOS-XE", s.version], ["HA", s.ha ? "SSO pair" : "Standalone"],
+                 ["APs joined", s.ap_count], ["AP models", s.ap_models.join(", ") || "–"], ["WLANs", s.wlans.length],
+                 ["AP tags", `${s.static_tags} static, ${s.filters} filters`]];
+  $("facts").innerHTML = facts.map(([k, v]) => `<div class="fact"><small>${esc(k)}</small><b>${esc(v)}</b></div>`).join("");
+  $("notes").innerHTML = s.notes.map((n) => `<div class="note">⚠ ${esc(n)}</div>`).join("");
+  $("site_name").value = s.site_name; $("outfolder").textContent = s.output;
+  $("wlans").querySelector("tbody").innerHTML = s.wlans.map((w) => `<tr><td><b>${esc(w.ssid)}</b></td><td>${esc(w.wlan_id)}</td>
+      <td>${esc(w.security)}</td><td>${esc(w.vlan)}${w.anchors ? " (anchored)" : ""}</td>
+      <td><input data-wlan="${esc(w.wlan_name)}" value="${esc(w.purpose)}"></td></tr>`).join("");
+  $("extras-summary").textContent = `Site-specific configuration carried over verbatim (${s.extras.length} blocks)`;
+  $("extras").innerHTML = s.extras.map((e) => `<li>${esc(e)}</li>`).join("");
+}
+$("back").onclick = () => show("input");
+
+const BUILD_STEPS = [["Writing the parameters workbook", "Workbook"], ["Building the guide", "Guide and CLI files"],
+                     ["Microsoft Word", "Word: page numbers and PDF"], ["Fidelity check", "Fidelity check"], ["Secret scan", "Secret scan"]];
+function renderSteps(log, done) {
+  let reached = -1;
+  BUILD_STEPS.forEach(([key], i) => { if (log.some((l) => l.includes(key))) reached = i; });
+  $("steps").innerHTML = BUILD_STEPS.map(([, label], i) =>
+    `<li class="${done || i < reached ? "done" : i === reached ? "active" : ""}">${esc(label)}</li>`).join("");
+}
+
+$("build").onclick = async () => {
+  const purposes = {};
+  document.querySelectorAll("#wlans input[data-wlan]").forEach((i) => { purposes[i.dataset.wlan] = i.value; });
+  const ok = await api().build({ engineer: $("engineer").value, email: $("email").value, customer: $("customer").value,
+    short: $("short").value, site_name: $("site_name").value, doc_title: $("doc_title").value,
+    doc_subtitle: $("doc_subtitle").value, purposes });
+  if (ok) startPolling("Building the guide…");
+};
+async function startRebuild(i) {
+  if (await api().rebuild(i)) startPolling("Rebuilding from the edited workbook…");
+}
+function startPolling(title) {
+  $("progress-title").textContent = title; $("log").textContent = ""; show("progress"); renderSteps([], false);
+  clearInterval(pollTimer);
+  pollTimer = setInterval(async () => {
+    const st = await api().poll();
+    $("log").textContent = st.log.join("\n"); $("log").scrollTop = 1e9;
+    if (st.kind === "build") renderSteps(st.log, !st.running && !st.error);
+    if (st.running) return;
+    clearInterval(pollTimer);
+    if (st.error) { $("progress-title").textContent = "Build failed"; $("log").textContent = st.error + "\n\n" + st.log.join("\n"); return; }
+    if (st.kind === "redact") { showShare(`Redacted copy created: ${st.result.zip}` +
+        (st.result.leftovers.length ? ` – check manually, still mentions: ${st.result.leftovers.join(", ")}` : "")); show("results"); return; }
+    lastResult = st.result; renderResults(st.result); show("results");
+    renderProjects((await api().get_settings()).projects);
+  }, 700);
+}
+
+function badge(cls, title, value, detail) {
+  return `<div class="badge ${cls}"><h4>${esc(title)}</h4><div class="v">${esc(value)}</div><div>${esc(detail)}</div></div>`;
+}
+function renderResults(r) {
+  $("results-title").textContent = `Guide ready – v${r.version}`;
+  $("results-folder").textContent = r.out_dir;
+  const f = r.fidelity;
+  const fid = !f ? badge("warn", "Fidelity check", "Skipped", "Original show tech not available")
+    : f.ok ? badge("ok", "Fidelity check", "PASS", `${f.compared} commands compared, 0 mismatches`)
+           : badge("bad", "Fidelity check", "FAIL", `${f.missing.length} missing, ${f.added.length} added – see details`);
+  const sec = r.secrets.length ? badge("bad", "Secret scan", `${r.secrets.length} found`, "Do not share – see BUILD_REPORT.txt")
+                               : badge("ok", "Secret scan", "0 secrets", "No secrets in any output file");
+  const ph = badge(r.placeholders.length ? "warn" : "ok", "Placeholders", r.placeholders.length, "values to fill in at deployment");
+  $("trust").innerHTML = fid + sec + ph;
+  $("word-msg").innerHTML = `<div class="note" style="${r.word_ok ? "color:#1e7d3a;background:#e7f5ec" : ""}">${r.word_ok ? "✓" : "⚠"} ${esc(r.word_message)}</div>`;
+  $("open-pdf").disabled = !r.pdf;
+  const counts = {}; r.findings.forEach((x) => counts[x.severity] = (counts[x.severity] || 0) + 1);
+  $("findings").innerHTML = r.findings.length ? `<p>${Object.entries(counts).map(([k, v]) => `<span class="chip ${k}">${v} ${k}</span>`).join(" ")}</p>
+    <table><thead><tr><th>Severity</th><th>Area</th><th>Finding</th><th>Recommendation</th></tr></thead><tbody>${
+      r.findings.map((x) => `<tr><td><span class="chip ${esc(x.severity)}">${esc(x.severity)}</span></td><td>${esc(x.area)}</td><td>${esc(x.finding)}</td><td>${esc(x.recommendation)}</td></tr>`).join("")}</tbody></table>`
+    : "<p>No findings.</p>";
+  $("ph-summary").textContent = `Placeholders to fill at deployment (${r.placeholders.length})`;
+  $("placeholders").innerHTML = r.placeholders.map((p) => `<li>${esc(p)}</li>`).join("");
+  $("files").innerHTML = r.files.map((p) => `<li>${esc(p)}</li>`).join("");
+  $("fidelity").textContent = !f ? "Skipped" : f.ok ? `PASS – ${f.compared} running-config commands compared, 0 missing, 0 added.`
+    : ["Missing from the generated CLI:", ...f.missing, "", "Generated but not in the running config:", ...f.added].join("\n");
+  $("share-msg").classList.add("hidden");
+}
+function showShare(msg) { $("share-msg").textContent = msg; $("share-msg").classList.remove("hidden"); }
+$("open-docx").onclick = () => api().open_path(lastResult.docx);
+$("open-pdf").onclick = () => api().open_path(lastResult.pdf);
+$("open-folder").onclick = () => api().open_path(lastResult.out_dir);
+$("zip").onclick = async () => { const z = await api().zip_outputs(lastResult.out_dir); showShare(`Deliverables zipped: ${z}`); api().reveal(z); };
+$("redact").onclick = async () => { if (await api().redact(lastResult.out_dir)) startPolling("Creating the redacted copy…"); };
+$("new").onclick = () => { setFile(""); $("customer").value = ""; $("short").value = ""; shortEdited = false; show("input"); };
+</script>
+</body>
+</html>

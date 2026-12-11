@@ -1,0 +1,30 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+configure terminal
+!
+! --- TACACS+ servers for admin authentication ---
+{% for s in tacacs_servers %}
+tacacs server {{ s.name }}
+ address ipv4 {{ s.ip }}
+ key {{ s.key }}
+{% if s.timeout %}
+ timeout {{ s.timeout }}
+{% endif %}
+{% endfor %}
+!
+! --- TACACS+ server groups ---
+{% for g in tacacs_groups %}
+aaa group server tacacs+ {{ g.name }}
+{% for s in csv(g.servers) %}
+ server name {{ s }}
+{% endfor %}
+{% endfor %}
+{% set tacacs_aaa = aaa_lines | selectattr("stage", "equalto", "tacacs") | list %}
+{% if tacacs_aaa %}
+!
+! --- Admin method lists (applied to the login lines only in the final stage) ---
+{% for a in tacacs_aaa %}
+{{ a.line }}
+{% endfor %}
+{% endif %}
+end
+write memory

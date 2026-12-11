@@ -1,0 +1,57 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+configure terminal
+!
+! --- VTP and DNS ---
+{% if site.vtp_domain %}
+vtp domain {{ site.vtp_domain }}
+{% endif %}
+{% if site.vtp_mode %}
+vtp mode {{ site.vtp_mode }}
+{% endif %}
+{% if site.dns_servers %}
+ip name-server {{ csv(site.dns_servers) | join(" ") }}
+{% endif %}
+{% if site.domain_name %}
+ip domain name {{ site.domain_name }}
+{% endif %}
+!
+! --- Time zone and NTP ---
+{% if site.timezone_name %}
+clock timezone {{ site.timezone_name }} {{ site.timezone_offset }}
+{% endif %}
+{% if site.summer_time %}
+clock summer-time {{ site.summer_time }}
+{% endif %}
+{% if site.ntp_acl %}
+ip access-list standard {{ site.ntp_acl }}
+{% for ip in ntp_acl_entries %}
+ {{ loop.index * 10 }} permit {{ ip }}
+{% endfor %}
+ {{ (ntp_acl_entries | length + 1) * 10 }} deny any
+ntp access-group peer {{ site.ntp_acl }}
+{% endif %}
+{% if site.ntp_source %}
+ntp source {{ site.ntp_source }}
+{% endif %}
+{% for n in ntp %}
+ntp server {{ n.server }}{{ " prefer" if yes(n.prefer) }}
+{% endfor %}
+!
+! --- Mobility group and RF group (get the chassis 1 MAC address from 'show chassis') ---
+{% if site.mobility_group %}
+wireless mobility group name {{ site.mobility_group }}
+{% endif %}
+{% if site.mobility_mac %}
+wireless mobility mac-address {{ site.mobility_mac }}
+{% endif %}
+{% if site.rf_network %}
+wireless rf-network {{ site.rf_network }}
+{% endif %}
+{% if site.login_banner %}
+!
+! --- Login banner ---
+banner login {{ site.banner_delimiter }}
+{{ site.login_banner }}{{ site.banner_delimiter }}
+{% endif %}
+end
+write memory

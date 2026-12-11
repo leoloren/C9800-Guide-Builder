@@ -1,0 +1,120 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+{% set label = "5 GHz" if band == "5ghz" else "2.4 GHz" %}
+configure terminal
+{% for p in rf_profiles if p.band == band %}
+!
+! --- {{ label }} RF profile: {{ p.name }}{{ " (" ~ p.density ~ " density)" if p.density }} ---
+ap dot11 {{ band }} rf-profile {{ p.name }}
+{% for ch in csv(p.dca_add_channels) %}
+ channel add {{ ch }}
+{% endfor %}
+{% for ch in csv(p.dca_remove_channels) %}
+ channel remove {{ ch }}
+{% endfor %}
+{% if band == "5ghz" and p.chan_width %}
+ channel chan-width {{ p.chan_width }}
+{% endif %}
+{% if p.description %}
+ description "{{ p.description }}"
+{% endif %}
+{% for r in csv(p.rates_disable) %}
+ rate {{ r | rate }} disable
+{% endfor %}
+{% for r in csv(p.rates_mandatory) %}
+ rate {{ r | rate }} mandatory
+{% endfor %}
+{% for r in csv(p.rates_supported) %}
+ rate {{ r | rate }} supported
+{% endfor %}
+{% if p.trap_clients %}
+ trap threshold clients {{ p.trap_clients }}
+{% endif %}
+{% if p.trap_interference %}
+ trap threshold interference {{ p.trap_interference }}
+{% endif %}
+{% if p.trap_utilization %}
+ trap threshold utilization {{ p.trap_utilization }}
+{% endif %}
+{% if p.tx_power_max %}
+ tx-power max {{ p.tx_power_max }}
+{% endif %}
+{% if p.tx_power_min %}
+ tx-power min {{ p.tx_power_min }}
+{% endif %}
+{% if p.tpc_threshold %}
+ tx-power v1 threshold {{ p.tpc_threshold }}
+{% endif %}
+{% for line in p.extra_cli.splitlines() if line.strip() %}
+ {{ line.strip() }}
+{% endfor %}
+ no shutdown
+{% endfor %}
+{% for g in rrm_global if g.band == band %}
+!
+! --- {{ label }} network and RRM parameters (the band is shut down while changing them; answer y) ---
+{% if band == "5ghz" %}
+{% if site.fra_interval %}
+ap fra interval {{ site.fra_interval }}
+{% endif %}
+{% if site.fra_sensitivity %}
+ap fra sensitivity {{ site.fra_sensitivity }}
+{% endif %}
+{% endif %}
+ap dot11 {{ band }} shutdown
+y
+{% if g.dca_interval %}
+ap dot11 {{ band }} rrm channel dca interval {{ g.dca_interval }}
+{% endif %}
+{% if g.dca_sensitivity %}
+ap dot11 {{ band }} rrm channel dca sensitivity {{ g.dca_sensitivity }}
+{% endif %}
+{% if yes(g.cleanair_event) %}
+ap dot11 {{ band }} rrm channel cleanair-event
+{% endif %}
+{% if yes(g.media_stream) %}
+ap dot11 {{ band }} cac media-stream acm
+ap dot11 {{ band }} media-stream multicast-direct
+ap dot11 {{ band }} media-stream multicast-direct admission-besteffort
+ap dot11 {{ band }} media-stream video-redirect
+{% endif %}
+{% if yes(g.voice_cac) %}
+ap dot11 {{ band }} cac voice sip
+ap dot11 {{ band }} cac voice acm
+{% endif %}
+{% if yes(g.tsm) %}
+ap dot11 {{ band }} tsm
+{% endif %}
+{% if g.edca_profile %}
+ap dot11 {{ band }} edca-parameters {{ g.edca_profile }}
+{% endif %}
+{% for ch in csv(g.dca_add_channels) %}
+ap dot11 {{ band }} rrm channel dca add {{ ch }}
+{% endfor %}
+{% if band == "5ghz" and g.chan_width %}
+ap dot11 {{ band }} rrm channel dca chan-width {{ g.chan_width }}
+{% endif %}
+{% if g.rrm_clients %}
+ap dot11 {{ band }} rrm profile clients {{ g.rrm_clients }}
+{% endif %}
+{% if g.rrm_foreign %}
+ap dot11 {{ band }} rrm profile foreign {{ g.rrm_foreign }}
+{% endif %}
+{% if g.rrm_utilization %}
+ap dot11 {{ band }} rrm profile utilization {{ g.rrm_utilization }}
+{% endif %}
+{% for r in csv(g.rates_disable) %}
+ap dot11 {{ band }} rate {{ r | rate }} disable
+{% endfor %}
+{% for r in csv(g.rates_mandatory) %}
+ap dot11 {{ band }} rate {{ r | rate }} mandatory
+{% endfor %}
+{% for r in csv(g.rates_supported) %}
+ap dot11 {{ band }} rate {{ r | rate }} supported
+{% endfor %}
+{% for line in g.extra_cli.splitlines() if line.strip() %}
+{{ line.strip() }}
+{% endfor %}
+no ap dot11 {{ band }} shutdown
+{% endfor %}
+end
+write memory

@@ -1,0 +1,82 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+configure terminal
+{% for s in site_tags %}
+!
+! --- AP join profile and site tag: {{ s.site_tag }} ---
+{% if s.ap_join_profile %}
+ap profile {{ s.ap_join_profile }}
+{% if s.capwap_primary_name and s.capwap_primary_ip %}
+ capwap backup primary {{ s.capwap_primary_name }} {{ s.capwap_primary_ip }}
+{% endif %}
+{% if s.capwap_secondary_name and s.capwap_secondary_ip %}
+ capwap backup secondary {{ s.capwap_secondary_name }} {{ s.capwap_secondary_ip }}
+{% endif %}
+{% if s.country %}
+ country {{ s.country }}
+{% endif %}
+{% if s.join_description %}
+ description "{{ s.join_description }}"
+{% endif %}
+{% if s.ntp_server %}
+ ntp ip {{ s.ntp_server }}
+{% endif %}
+{% if s.syslog_host %}
+ syslog host {{ s.syslog_host }}
+{% endif %}
+{% if yes(s.disable_usb) %}
+ no usb-enable
+{% endif %}
+{% for line in s.extra_cli.splitlines() if line.strip() %}
+ {{ line.strip() }}
+{% endfor %}
+{% endif %}
+wireless tag site {{ s.site_tag }}
+{% if s.ap_join_profile %}
+ ap-profile {{ s.ap_join_profile }}
+{% endif %}
+{% if s.description %}
+ description "{{ s.description }}"
+{% endif %}
+{% for line in s.tag_extra_cli.splitlines() if line.strip() %}
+ {{ line.strip() }}
+{% endfor %}
+{% endfor %}
+{% for t in policy_tags %}
+!
+! --- Policy tag: {{ t.name }} ---
+wireless tag policy {{ t.name }}
+{% if t.description %}
+ description "{{ t.description }}"
+{% endif %}
+{% for name in t.wlan_list %}
+ wlan {{ name }} policy {{ wlan_by_name[name].policy_profile }}
+{% endfor %}
+{% endfor %}
+{% for t in rf_tags %}
+!
+! --- RF tag: {{ t.name }} ---
+wireless tag rf {{ t.name }}
+{% if t.rf_profile_24ghz %}
+ 24ghz-rf-policy {{ t.rf_profile_24ghz }}
+{% endif %}
+{% if t.rf_profile_5ghz %}
+ 5ghz-rf-policy {{ t.rf_profile_5ghz }}
+{% endif %}
+{% if t.description %}
+ description "{{ t.description }}"
+{% endif %}
+{% if t.slot0_radio_profile %}
+ dot11 24ghz slot0 radio-profile {{ t.slot0_radio_profile }}
+{% endif %}
+{% if t.slot1_radio_profile %}
+ dot11 5ghz slot1 radio-profile {{ t.slot1_radio_profile }}
+{% endif %}
+{% if t.slot2_radio_profile %}
+ dot11 5ghz slot2 radio-profile {{ t.slot2_radio_profile }}
+{% endif %}
+{% for line in t.extra_cli.splitlines() if line.strip() %}
+ {{ line.strip() }}
+{% endfor %}
+{% endfor %}
+end
+write memory

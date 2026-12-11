@@ -1,0 +1,39 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+! Run each step in EXEC mode and check the output before moving on.
+! For an HA pair, upgrade BOTH controllers to the same release before HA pairing.
+!
+! Step 1 – Check install mode and remove old installation files
+show version | include Installation mode
+install remove inactive
+dir bootflash:
+!
+! Step 2 – Copy the image to bootflash
+copy ftp://{{ site.ftp_server }}/{{ site.software_image }} bootflash:
+dir bootflash:*.bin
+!
+! Step 3 – Boot from packages.conf (install mode)
+configure terminal
+no boot system
+boot system bootflash:packages.conf
+end
+write memory
+show boot
+!
+! Step 4 – Add the image
+install add file bootflash:{{ site.software_image }}
+show install summary
+!
+! Step 5 – Only if APs are already joined: pre-download the new AP image
+ap image predownload
+show ap image
+! Wait until the pre-download is complete on all APs before Step 6.
+! Joined APs then reboot straight onto the new image when the controller reloads.
+!
+! Step 6 – Activate (the controller reloads)
+install activate
+!
+! Step 7 – After the reload: verify, then commit
+show version
+show install summary
+install commit
+write memory

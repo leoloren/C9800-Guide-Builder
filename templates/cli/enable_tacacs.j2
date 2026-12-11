@@ -1,0 +1,58 @@
+{#- C9800 Guide Builder – https://github.com/leoloren/c9800-guide-builder | Author: Leo Lorenzo | Copyright (c) 2026 Leo Lorenzo | SPDX-License-Identifier: MIT -#}
+configure terminal
+!
+! --- HTTPS GUI login ---
+{% if site.http_timeout_policy %}
+ip http timeout-policy {{ site.http_timeout_policy }}
+{% endif %}
+{% if site.http_login_list %}
+ip http authentication aaa login-authentication {{ site.http_login_list }}
+{% endif %}
+{% if site.http_exec_list %}
+ip http authentication aaa exec-authorization {{ site.http_exec_list }}
+{% endif %}
+{% if site.http_cmd_authz_list %}
+ip http authentication aaa command-authorization 1 {{ site.http_cmd_authz_list }}
+ip http authentication aaa command-authorization 15 {{ site.http_cmd_authz_list }}
+{% endif %}
+{% for line_name, prefix in (("vty 0 " ~ site.vty_last, "vty"), ("con 0", "con")) %}
+!
+! --- {{ "SSH (VTY)" if prefix == "vty" else "Console" }} login ---
+line {{ line_name }}
+{% if site.line_session_timeout %}
+ session-timeout {{ site.line_session_timeout }}
+{% endif %}
+{% if site.line_login_timeout %}
+ timeout login response {{ site.line_login_timeout }}
+{% endif %}
+{% if site[prefix ~ "_cmd_authz_list"] %}
+ authorization commands 1 {{ site[prefix ~ "_cmd_authz_list"] }}
+ authorization commands 15 {{ site[prefix ~ "_cmd_authz_list"] }}
+{% endif %}
+{% if site[prefix ~ "_exec_list"] %}
+ authorization exec {{ site[prefix ~ "_exec_list"] }}
+{% endif %}
+{% if site[prefix ~ "_acct_exec_list"] %}
+ accounting exec {{ site[prefix ~ "_acct_exec_list"] }}
+{% endif %}
+{% if site[prefix ~ "_login_list"] %}
+ login authentication {{ site[prefix ~ "_login_list"] }}
+{% endif %}
+{% endfor %}
+{% set final_aaa = aaa_lines | selectattr("stage", "equalto", "final") | list %}
+{% if final_aaa %}
+!
+! --- Default method lists ---
+{% for a in final_aaa %}
+{{ a.line }}
+{% endfor %}
+{% endif %}
+end
+write memory
+!
+! --- Test a new TACACS+ login in a second session now, keeping this session open ---
+! --- When it works, remove the temporary staging admin ---
+configure terminal
+no username {{ site.temp_admin }}
+end
+write memory
